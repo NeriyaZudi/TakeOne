@@ -10,6 +10,7 @@ import {
   LogOut,
   Package,
   MessageCircle,
+  LayoutTemplate,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
@@ -18,6 +19,12 @@ import { ROLE_LABELS } from '../../lib/roles'
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/packages', label: 'Packages', icon: Package, roles: ['FREELANCER'] },
+  {
+    to: '/project-templates',
+    label: 'סוגי פרויקטים',
+    icon: LayoutTemplate,
+    roles: ['STUDIO_ADMIN', 'FREELANCER'],
+  },
   {
     to: '/leads',
     label: 'Leads',

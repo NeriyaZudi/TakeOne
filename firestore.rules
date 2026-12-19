@@ -151,6 +151,59 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
         allow delete: if isStudioAdmin(studioId);
       }
+
+      // Reusable project setup. Not an event: quotes and events copy a snapshot.
+      match /projectTemplates/{templateId} {
+        allow read: if isStudioMember(studioId);
+        allow create: if isStudioMember(studioId)
+          && request.resource.data.studioId == studioId
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.status in ['draft', 'active', 'disabled']
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 120
+          && (request.resource.data.status == 'draft' || request.resource.data.name.size() > 0)
+          && request.resource.data.revision is int
+          && request.resource.data.revision >= 1;
+        allow update: if isStudioMember(studioId)
+          && request.resource.data.studioId == resource.data.studioId
+          && request.resource.data.createdByUid == resource.data.createdByUid
+          && request.resource.data.status in ['draft', 'active', 'disabled']
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 120
+          && (request.resource.data.status == 'draft' || request.resource.data.name.size() > 0)
+          && request.resource.data.revision is int
+          && request.resource.data.revision >= resource.data.revision;
+        allow delete: if false;
+      }
+
+      // Frozen copy taken when an event is created from a template.
+      // Normal updates cannot change the frozen template. Applying a newer
+      // template revision requires an explicit confirmation on the document.
+      match /eventSnapshots/{snapshotId} {
+        allow read: if isStudioMember(studioId);
+        allow create: if isStudioMember(studioId)
+          && request.resource.data.studioId == studioId
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.sourceTemplateId is string
+          && request.resource.data.sourceRevision is int
+          && request.resource.data.templateSnapshot is map;
+        allow update: if isStudioMember(studioId)
+          && request.resource.data.studioId == resource.data.studioId
+          && request.resource.data.sourceTemplateId == resource.data.sourceTemplateId
+          && (
+            (
+              request.resource.data.templateSnapshot == resource.data.templateSnapshot
+              && request.resource.data.sourceRevision == resource.data.sourceRevision
+            )
+            || (
+              request.resource.data.applyRevision.confirmed == true
+              && request.resource.data.applyRevision.byUid == request.auth.uid
+              && request.resource.data.sourceRevision is int
+              && request.resource.data.sourceRevision > resource.data.sourceRevision
+            )
+          );
+        allow delete: if false;
+      }
     }
 
     // Phone-number-to-studio routing. Written only by the onboarding and

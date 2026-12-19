@@ -12,6 +12,9 @@ import Leads from './pages/Leads'
 import Settings from './pages/Settings'
 import ProposalPage from './pages/ProposalPage'
 import SurveyPage from './pages/SurveyPage'
+import ProjectTemplates from './pages/ProjectTemplates'
+import ProjectTemplateWizard from './pages/ProjectTemplateWizard'
+import EventSnapshotPage from './pages/EventSnapshotPage'
 
 export default function App() {
   return (
@@ -51,6 +54,30 @@ export default function App() {
               element={
                 <ProtectedRoute roles={['FREELANCER']}>
                   <Packages />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/project-templates"
+              element={
+                <ProtectedRoute roles={['STUDIO_ADMIN', 'FREELANCER']}>
+                  <ProjectTemplates />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/project-templates/snapshots/:snapshotId"
+              element={
+                <ProtectedRoute roles={['STUDIO_ADMIN', 'FREELANCER']}>
+                  <EventSnapshotPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/project-templates/:templateId"
+              element={
+                <ProtectedRoute roles={['STUDIO_ADMIN', 'FREELANCER']}>
+                  <ProjectTemplateWizard />
                 </ProtectedRoute>
               }
             />
