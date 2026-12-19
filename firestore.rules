@@ -1,0 +1,188 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidName(name) {
+      return name is string && name.size() > 0 && name.size() <= 100;
+    }
+
+    function isStudioMember(studioId) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/studios/$(studioId)/members/$(request.auth.uid));
+    }
+
+    function isStudioAdmin(studioId) {
+      return isStudioMember(studioId)
+        && get(/databases/$(database)/documents/studios/$(studioId)/members/$(request.auth.uid))
+          .data.roles.hasAny(['STUDIO_ADMIN']);
+    }
+
+    // A signed-in user owns exactly one profile document at users/{uid}.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      // Sign-up: exactly one self-selected starting role.
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['email', 'roles', 'fullName', 'defaultStudioId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['email', 'roles', 'fullName', 'defaultStudioId', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.roles is list
+        && request.resource.data.roles.size() == 1
+        && request.resource.data.roles.hasOnly(['STUDIO_ADMIN', 'FREELANCER'])
+        && isValidName(request.resource.data.fullName)
+        && request.resource.data.defaultStudioId is string
+        && request.resource.data.createdAt == request.time;
+
+      // Users may add self-service roles and rename themselves.
+      // Email, initial studio, and createdAt are immutable. Any role that grants elevated
+      // privileges must NOT be added to this list.
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['email', 'roles', 'fullName', 'defaultStudioId', 'createdAt'])
+        && !request.resource.data.diff(resource.data)
+             .affectedKeys().hasAny(['email', 'defaultStudioId', 'createdAt'])
+        && request.resource.data.roles is list
+        && request.resource.data.roles.size() > 0
+        && request.resource.data.roles.size() <= 3
+        && request.resource.data.roles.hasOnly(['STUDIO_ADMIN', 'FREELANCER', 'CLIENT'])
+        && isValidName(request.resource.data.fullName);
+
+      allow delete: if false;
+    }
+
+    match /studios/{studioId} {
+      allow read: if isStudioMember(studioId);
+      // The creator's profile and owner membership are created atomically.
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['name', 'createdByUid', 'createdAt', 'updatedAt'])
+        && request.resource.data.createdByUid == request.auth.uid
+        && isValidName(request.resource.data.name)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.defaultStudioId == studioId;
+      allow update: if isStudioAdmin(studioId)
+        && request.resource.data.createdByUid == resource.data.createdByUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidName(request.resource.data.name)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /members/{userId} {
+        allow read: if isStudioMember(studioId);
+        // Only allow the owner membership to be bootstrapped from the sign-up batch.
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly(['uid', 'roles', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.roles is list
+          && request.resource.data.roles.size() == 1
+          && request.resource.data.roles.hasOnly(['STUDIO_ADMIN', 'FREELANCER'])
+          && request.resource.data.createdAt == request.time
+          && getAfter(/databases/$(database)/documents/studios/$(studioId))
+               .data.createdByUid == request.auth.uid;
+        allow update, delete: if isStudioAdmin(studioId);
+      }
+
+      match /leads/{leadId} {
+        allow read: if isStudioMember(studioId);
+        // WhatsApp webhook creation uses the Admin SDK; clients cannot forge sources.
+        allow create: if false;
+        // The deleteWhatsAppLeadMessages trigger removes the messages subcollection.
+        allow delete: if isStudioMember(studioId);
+        // Status, proposals, contracts, and loss reasons are written by callables.
+        allow update: if false;
+
+        // Inbound WhatsApp messages and their AI classification; Admin SDK only.
+        match /messages/{messageDocId} {
+          allow read: if isStudioMember(studioId);
+          allow write: if false;
+        }
+
+        match /proposals/{proposalId} {
+          allow read: if isStudioMember(studioId);
+          allow write: if false;
+        }
+      }
+
+      match /projects/{projectId} {
+        allow read: if isStudioMember(studioId);
+        allow write: if false;
+      }
+
+      match /settings/{settingId} {
+        allow read: if isStudioMember(studioId);
+        allow create, update: if isStudioAdmin(studioId)
+          && settingId == 'pipeline'
+          && request.resource.data.keys().hasOnly([
+            'negotiationFollowUpHours',
+            'noResponseCheckInDays',
+            'noResponseCloseDays',
+            'checkInMode',
+            'checkInTemplate',
+          ])
+          && request.resource.data.negotiationFollowUpHours is int
+          && request.resource.data.negotiationFollowUpHours >= 1
+          && request.resource.data.negotiationFollowUpHours <= 720
+          && request.resource.data.noResponseCheckInDays is int
+          && request.resource.data.noResponseCheckInDays >= 1
+          && request.resource.data.noResponseCheckInDays <= 90
+          && request.resource.data.noResponseCloseDays is int
+          && request.resource.data.noResponseCloseDays > request.resource.data.noResponseCheckInDays
+          && request.resource.data.noResponseCloseDays <= 180
+          && request.resource.data.checkInMode in ['off', 'draft', 'send']
+          && request.resource.data.checkInTemplate is string
+          && request.resource.data.checkInTemplate.size() > 0
+          && request.resource.data.checkInTemplate.size() <= 500;
+        allow delete: if isStudioAdmin(studioId) && settingId == 'pipeline';
+      }
+
+      // Existing clients, keyed by E.164 phone. Their messages never become leads.
+      match /contacts/{phoneE164} {
+        allow read: if isStudioMember(studioId);
+        allow create, update: if isStudioAdmin(studioId)
+          && phoneE164.matches('^[+][1-9][0-9]{7,14}$')
+          && request.resource.data.keys().hasOnly(['phoneE164', 'name', 'updatedAt'])
+          && request.resource.data.phoneE164 == phoneE164
+          && (!('name' in request.resource.data) || isValidName(request.resource.data.name))
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isStudioAdmin(studioId);
+      }
+    }
+
+    // Phone-number-to-studio routing. Written only by the onboarding and
+    // pause/resume callables; no credentials are stored here.
+    match /whatsappConnections/{phoneNumberId} {
+      allow read: if isStudioAdmin(resource.data.studioId);
+      allow write: if false;
+    }
+
+    match /proposalTokens/{token} {
+      allow read, write: if false;
+    }
+
+    match /surveyTokens/{token} {
+      allow read, write: if false;
+    }
+
+    // Written by the send-proposal callable and delivered by the Trigger Email extension.
+    match /mail/{mailId} {
+      allow read, write: if false;
+    }
+
+    match /packages/{packageId} {
+      allow read: if request.auth != null
+        && resource.data.freelancerUid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.freelancerUid == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.freelancerUid == request.auth.uid
+        && request.resource.data.freelancerUid == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.freelancerUid == request.auth.uid;
+    }
+  }
+}
