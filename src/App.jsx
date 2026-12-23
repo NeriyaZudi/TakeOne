@@ -9,6 +9,8 @@ import Register from './pages/Register'
 import Dashboard from './pages/Dashboard'
 import Packages from './pages/Packages'
 import Leads from './pages/Leads'
+import Projects from './pages/Projects'
+import ProjectDetail from './pages/ProjectDetail'
 import Settings from './pages/Settings'
 import ProposalPage from './pages/ProposalPage'
 import SurveyPage from './pages/SurveyPage'
@@ -62,10 +64,8 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="/projects"
-              element={<PlaceholderPage title="Projects" />}
-            />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/projects/:projectId" element={<ProjectDetail />} />
             <Route path="/team" element={<PlaceholderPage title="Team" />} />
             <Route path="/settings" element={<Settings />} />
           </Route>

@@ -92,7 +92,8 @@ After sign-in, the app shows a dashboard layout with role-aware navigation:
 - **Overview** — a welcome page with a placeholder Active Projects metric and an empty recent-activity state.
 - **Packages** — available to freelancers. Create, edit, and delete service packages with a name, price in ILS, event type, time of day, stills and video counts, drone and album options, and video deliverables (Highlight Clip, Teaser, Full Movie).
 - **Leads** — available to studio admins and freelancers. Incoming WhatsApp enquiries for the active studio.
-- **Projects** and **Team** — placeholder pages marked coming soon.
+- **Projects** — booked events for the active studio (client, date, type, status), sorted by event date. Opening a won lead creates the project if needed, or reopens the existing one.
+- **Team** — placeholder page marked coming soon.
 - **Settings** — WhatsApp Business connection for studio admins.
 
 ### WhatsApp leads
@@ -116,7 +117,7 @@ Open leads move through these stages:
 3. **Proposal sent** — start negotiation, or resend the proposal.
 4. **Negotiation** — copy the signing link.
 5. **Contract signed** — confirm that payment was received.
-6. **Won** — the next action points at the Projects page.
+6. **Won** — open a project. Create-or-open is idempotent per lead and warns (without blocking) if another studio project already uses that event date.
 
 A proposal can be sent over WhatsApp, email, or both. WhatsApp sharing produces a `wa.me` link. Email and survey delivery write a document to the Firestore `mail` collection. Clients open a public proposal page at `/p/:token` and can sign with their full name.
 

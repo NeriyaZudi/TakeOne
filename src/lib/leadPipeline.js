@@ -96,7 +96,7 @@ export function nextAction(lead) {
     case 'CONTRACT_SIGNED':
       return { id: 'confirmPayment', label: 'אשר עסקה / התקבל תשלום' }
     case 'WON':
-      return { id: 'openProject', label: 'פתח פרויקט', to: '/projects' }
+      return { id: 'openProject', label: 'פתח פרויקט' }
     case 'CLOSED_LOST':
       return lead?.survey?.sentAt ? null : { id: 'sendSurvey', label: 'שלח סקר קצר' }
     case 'FILTERED':

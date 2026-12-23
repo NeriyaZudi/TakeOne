@@ -110,7 +110,61 @@ service cloud.firestore {
 
       match /projects/{projectId} {
         allow read: if isStudioMember(studioId);
-        allow write: if false;
+        allow create: if isStudioMember(studioId)
+          && request.resource.data.keys().hasOnly([
+            'leadId',
+            'clientName',
+            'name',
+            'phoneE164',
+            'eventDate',
+            'eventType',
+            'packageId',
+            'packageName',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.keys().hasAll([
+            'leadId',
+            'clientName',
+            'status',
+            'createdAt',
+            'updatedAt'
+          ])
+          && request.resource.data.leadId is string
+          && request.resource.data.leadId.size() > 0
+          && request.resource.data.leadId.size() <= 128
+          && isValidName(request.resource.data.clientName)
+          && request.resource.data.status == 'booked'
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && (!('name' in request.resource.data)
+            || request.resource.data.name == null
+            || isValidName(request.resource.data.name))
+          && (!('phoneE164' in request.resource.data)
+            || request.resource.data.phoneE164 == null
+            || request.resource.data.phoneE164 is string)
+          && (!('eventDate' in request.resource.data)
+            || request.resource.data.eventDate == null
+            || (request.resource.data.eventDate is string
+              && request.resource.data.eventDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (!('eventType' in request.resource.data)
+            || request.resource.data.eventType == null
+            || (request.resource.data.eventType is string
+              && request.resource.data.eventType.size() <= 50))
+          && (!('packageId' in request.resource.data)
+            || request.resource.data.packageId == null
+            || (request.resource.data.packageId is string
+              && request.resource.data.packageId.size() <= 128))
+          && (!('packageName' in request.resource.data)
+            || request.resource.data.packageName == null
+            || (request.resource.data.packageName is string
+              && request.resource.data.packageName.size() <= 200));
+        allow update: if isStudioMember(studioId)
+          && request.resource.data.leadId == resource.data.leadId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
       }
 
       match /settings/{settingId} {
