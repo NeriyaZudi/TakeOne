@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Inbox, RefreshCw } from 'lucide-react'
 import CloseLeadModal from '../components/leads/CloseLeadModal'
 import LeadCard from '../components/leads/LeadCard'
@@ -24,6 +24,7 @@ import {
   sendLeadProposal,
   sendLostSurvey,
 } from '../lib/leadService'
+import { createOrOpenProjectFromLead, dateConflictMessage } from '../lib/projectService'
 
 const FEEDBACK_MS = 8000
 const VIEWS = [
@@ -41,6 +42,7 @@ function omit(record, key) {
 
 export default function Leads() {
   const { activeStudioId } = useAuth()
+  const navigate = useNavigate()
   const [view, setView] = useState('open')
   const [leads, setLeads] = useState([])
   const [loading, setLoading] = useState(true)
@@ -148,6 +150,10 @@ export default function Leads() {
       setPaymentLead(lead)
       return
     }
+    if (actionId === 'openProject') {
+      await handleOpenProject(lead)
+      return
+    }
     if (actionId === 'shareSignLink') {
       const url = lead.proposal?.proposalUrl
       if (!url) {
@@ -239,6 +245,31 @@ export default function Leads() {
       setCloseError(pipelineErrorMessage(closeFailure, 'Could not close this lead. Please try again.'))
     } finally {
       setClosing(false)
+    }
+  }
+
+  async function handleOpenProject(lead) {
+    if (!activeStudioId || pendingId) return
+    setPendingId(lead.id)
+    setError('')
+    try {
+      const result = await createOrOpenProjectFromLead(activeStudioId, lead)
+      navigate(`/projects/${result.project.id}`, {
+        state: {
+          dateConflict: result.dateConflict,
+          eventDate: result.project.eventDate,
+          created: result.created,
+          warning: result.dateConflict ? dateConflictMessage(result.project.eventDate) : '',
+        },
+      })
+    } catch (openError) {
+      console.error('Failed to open project:', openError)
+      showFeedback(lead.id, {
+        type: 'error',
+        text: 'Could not open this project. Please try again.',
+      })
+    } finally {
+      setPendingId(null)
     }
   }
 

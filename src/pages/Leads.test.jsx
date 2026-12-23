@@ -1,10 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Leads from './Leads'
 import { closeLead, getLeads, markDiscovery, markLeadFiltered, reanalyzeLead, restoreLead, sendLeadProposal } from '../lib/leadService'
 import { getPackages } from '../lib/packageService'
+import { createOrOpenProjectFromLead } from '../lib/projectService'
 
 vi.mock('../lib/firebase', () => ({ db: {}, functions: {} }))
 vi.mock('firebase/functions', () => ({ httpsCallable: () => vi.fn() }))
@@ -13,6 +14,10 @@ vi.mock('../context/AuthContext', () => ({
 }))
 vi.mock('../lib/packageService', () => ({
   getPackages: vi.fn(),
+}))
+vi.mock('../lib/projectService', async (importOriginal) => ({
+  ...(await importOriginal()),
+  createOrOpenProjectFromLead: vi.fn(),
 }))
 vi.mock('../lib/leadService', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -295,5 +300,30 @@ describe('Leads stage path', () => {
     await user.click(await screen.findByRole('button', { name: 'Move to Filtered' }))
     expect(markLeadFiltered).toHaveBeenCalledWith('studio-1', 'lead-1')
     expect(await screen.findByText('Filtered: Moved manually')).toBeInTheDocument()
+  })
+
+  it('creates or opens a project from a won lead and navigates to it', async () => {
+    const user = userEvent.setup()
+    getLeads.mockResolvedValue([lead({ status: 'WON', name: 'Dana Levi', eventDate: '2026-06-12' })])
+    createOrOpenProjectFromLead.mockResolvedValue({
+      project: { id: 'proj-1', eventDate: '2026-06-12' },
+      created: true,
+      dateConflict: false,
+    })
+    render(
+      <MemoryRouter initialEntries={['/leads']}>
+        <Routes>
+          <Route path="/leads" element={<Leads />} />
+          <Route path="/projects/:projectId" element={<div>Opened project proj-1</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'פתח פרויקט' }))
+    expect(createOrOpenProjectFromLead).toHaveBeenCalledWith(
+      'studio-1',
+      expect.objectContaining({ id: 'lead-1', status: 'WON' }),
+    )
+    expect(await screen.findByText('Opened project proj-1')).toBeInTheDocument()
   })
 })
